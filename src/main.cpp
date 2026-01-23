@@ -1,5 +1,12 @@
 #include <Arduino.h>
 #include <Servo.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <Wire.h>
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 const int buzzerPin = 13;
 constexpr uint8_t ledPin = 8;
 constexpr uint8_t IR_PIN = 2;
@@ -65,17 +72,33 @@ void updateN0Angry() {
     }
     angryStep++;
 }
-void n0Happy() {
-    tone(buzzerPin, 1200, 80);
-    delay(90);
-    tone(buzzerPin, 1800, 80);
-    delay(90);
-    tone(buzzerPin, 2200, 120);
-    delay(130);
-    tone(buzzerPin, 1600, 150);
-    delay(160);
-    noTone(buzzerPin);
-};
+unsigned long happyTimer = 0;
+uint8_t happyStep = 0;
+bool happyActive = false;
+void startN0Happy() {
+    happyStep = 0;
+    happyActive = true;
+    happyTimer = millis();
+}
+void updateN0Happy() {
+    if (!happyActive) return;
+    if (millis() - happyTimer < 90) return;
+    happyTimer = millis();
+    switch (happyStep) {
+            case 0: tone(buzzerPin, 1200); break;
+            case 1: noTone(buzzerPin); break;
+            case 2: tone(buzzerPin, 1800); break;
+            case 3: noTone(buzzerPin); break;
+            case 4: tone(buzzerPin, 2200); break;
+            case 5: noTone(buzzerPin); break;
+            case 6: tone(buzzerPin, 1600); break;
+            case 7: noTone(buzzerPin);
+            happyActive = false;
+            break;
+    }
+    happyStep++;
+}
+
 void randomIdleMove() {
     if (millis() - lastMoveTime >= nextDelay) {
         int angle = random(60, 120);
@@ -84,11 +107,20 @@ void randomIdleMove() {
         lastMoveTime = millis();
     }
 }
+unsigned long headMoveTimer = 0;
+unsigned long headMoveDelay = 0;
+bool headMoveActive = false;
 void randomHeadMove() {
-    int angle = random(60, 120);
-    int speed = random(10, 30);
-    servoHead.write(angle);
-    delay(speed * 10);
+    if (!headMoveActive) {
+        int angle = random(60, 120);
+        headMoveDelay = random(100, 300);
+        servoHead.write(angle);
+        headMoveTimer = millis();
+        headMoveActive = true;
+    }
+    if (millis() - headMoveTimer >= headMoveDelay) {
+        headMoveActive = false;
+    }
 }
 void setup() {
 // write your initialization code here
@@ -98,6 +130,18 @@ void setup() {
     pinMode(buzzerPin, OUTPUT);
     pinMode(touchPin, INPUT);
     Serial.begin(9600);
+    if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+        Serial.println(F("SSD1306 allocation failed"));
+        for (;;);
+    }
+    delay(2000);
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(WHITE);
+    display.setCursor(0, 0);
+    display.println("I'm N0H4!");
+    display.println("Nice to meet you!");
+    display.display();
     servoBase.attach(3);
     servoLeft.attach(5);
     servoRight.attach(6);
@@ -129,7 +173,6 @@ void setup() {
         delay(20);
     }
     servoHead.write(90);
-    n0Happy();
 }
 void loop() {
     // write your code here
@@ -137,6 +180,7 @@ void loop() {
     int val = digitalRead(IR_PIN);
     if (val == HIGH) {
         currentState = HAPPY;
+        startN0Happy();
     }else if (touched){
         if (currentState != ANGRY) {
             currentState = ANGRY;
@@ -152,7 +196,7 @@ void loop() {
             randomIdleMove();
             break;
         case HAPPY:
-            n0Happy();       // play happy sound
+            updateN0Happy();
             break;
         case ANGRY:
             updateN0Angry();
