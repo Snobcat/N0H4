@@ -17,25 +17,53 @@ enum RobotState {
     HELPFUL
 };
 RobotState currentState = IDLE;
-void angryShake() {
-    for (int i = 0; i < 3; i++) {
-        servoHead.write(60);
-        delay(100);
-        servoHead.write(120);
-        delay(100);
-    }
-    servoHead.write(90);
+int shakeCount = 0;
+bool shakeLeft = true;
+unsigned long lastShakeTime = 0;
+const unsigned long shakeInterval = 100;
+bool angryActive = false;
+void startAngryShake() {
+    shakeCount = 0;
+    shakeLeft = true;
+    angryActive = true;
+    lastShakeTime = millis();
 }
-void n0Angry() {
-    for (uint8_t i = 0; i < 4; i++) {
-        tone(buzzerPin, 300, 120);
-        delay(140);
-        tone(buzzerPin, 220, 120);
-        delay(120);
+void updateAngryShake() {
+    if (!angryActive) return;
+    if (millis() - lastShakeTime >= shakeInterval) {
+        lastShakeTime = millis();
+        servoHead.write(shakeLeft ? 60 : 120);
+        shakeLeft = !shakeLeft;
+        shakeCount++;
+        if (shakeCount >= 6) { //3 shakes
+            servoHead.write(90); //goes back to normal pos
+            angryActive = false;
+        }
     }
-    tone(buzzerPin, 150, 300);
-    delay(320);
-    noTone(buzzerPin);
+}
+unsigned angryTimer = 0;
+uint8_t angryStep = 0;
+bool angryyActive = false;
+void startN0Angry() {
+    angryStep = 0;
+    angryyActive = true;
+    angryTimer = millis();
+}
+void updateN0Angry() {
+    if (!angryyActive) return;
+    if (millis() - angryTimer < 120) return;
+    angryTimer = millis();
+    switch (angryStep) {
+        case 0: tone(buzzerPin, 300); break;
+            case 1: noTone(buzzerPin); break;
+            case 2: tone(buzzerPin, 220); break;
+            case 3: noTone(buzzerPin); break;
+            case 4: tone(buzzerPin, 150); break;
+            case 5: noTone(buzzerPin);
+                    angryActive = false;
+                    break;
+    }
+    angryStep++;
 }
 void n0Happy() {
     tone(buzzerPin, 1200, 80);
@@ -103,16 +131,18 @@ void setup() {
     servoHead.write(90);
     n0Happy();
 }
-
 void loop() {
     // write your code here
     int touched = digitalRead(touchPin);
     int val = digitalRead(IR_PIN);
     if (val == HIGH) {
         currentState = HAPPY;
-    }else if (currentState == HAPPY  && touched){
-        currentState = ANGRY;
-
+    }else if (touched){
+        if (currentState != ANGRY) {
+            currentState = ANGRY;
+            startN0Angry();
+            startAngryShake();
+        }
     }else {
         currentState = IDLE;
     }
@@ -125,11 +155,10 @@ void loop() {
             n0Happy();       // play happy sound
             break;
         case ANGRY:
-            n0Angry();
-            angryShake();
+            updateN0Angry();
+            updateAngryShake();
             break;
         case HELPFUL:
-
             break;
     }
 }
