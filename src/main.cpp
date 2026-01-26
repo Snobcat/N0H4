@@ -3,6 +3,7 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <Wire.h>
+#include <RTClib.h>
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64
 #define OLED_RESET -1
@@ -13,6 +14,7 @@ constexpr uint8_t IR_PIN = 2;
 constexpr uint8_t touchPin = 7;
 unsigned long lastMoveTime = 0;
 unsigned long nextDelay = 0;
+RTC_DS1307 rtc;
 Servo servoBase;
 Servo servoLeft;
 Servo servoRight;
@@ -34,6 +36,28 @@ void startAngryShake() {
     shakeLeft = true;
     angryActive = true;
     lastShakeTime = millis();
+}
+void displayTime() {
+    static uint32_t lastUpdate = 0;
+    uint32_t nowMillis = millis();
+    if (nowMillis -lastUpdate >= 1000) {
+        lastUpdate = nowMillis;
+    }
+    DateTime now = rtc.now();
+    Serial.print("Time: ");
+    Serial.print(now.hour());
+    Serial.print(":");
+    Serial.print(now.minute());
+    Serial.print(":");
+    Serial.print(now.second());
+    display.clearDisplay();
+    display.setCursor(0, 0);
+    display.print(now.hour());
+    display.print(':');
+    display.print(now.minute());
+    display.print(':');
+    display.print(now.second());
+    display.display();
 }
 void updateAngryShake() {
     if (!angryActive) return;
@@ -130,9 +154,17 @@ void setup() {
     pinMode(buzzerPin, OUTPUT);
     pinMode(touchPin, INPUT);
     Serial.begin(9600);
+    Wire.begin();
     if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
-        Serial.println(F("SSD1306 allocation failed"));
+        Serial.println("SSD1306 allocation failed"));
         for (;;);
+    }
+    if (!rtc.begin()) {
+        Serial.println("RTC allocation failed"));
+        while (1);
+    }
+    if (!rtc.isrunning()) {
+        Serial.println("RTC initialization failed"));
     }
     delay(2000);
     display.clearDisplay();
@@ -176,6 +208,7 @@ void setup() {
 }
 void loop() {
     // write your code here
+    displayTime();
     int touched = digitalRead(touchPin);
     int val = digitalRead(IR_PIN);
     if (val == HIGH) {
