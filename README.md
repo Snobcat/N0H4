@@ -12,4 +12,5 @@ Power cable x1
 Perfboard x1
 Wires
 Tilt ball switch module x1
+DHT11 x1
 Arduino Nano x1
